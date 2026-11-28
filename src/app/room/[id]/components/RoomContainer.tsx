@@ -16,7 +16,8 @@ export function RoomContainer() {
   const searchParams = useSearchParams();
   const params = useParams();
 
-  const roomId = (params?.id as string) || 'demo';
+  const rawRoomId = (params?.id as string) || 'demo';
+  const cleanRoomId = rawRoomId.toLowerCase().replace(/[^a-z0-9]/g, '') || 'demo';
 
   // Read role from query param (?role=closer or ?role=lead), default to 'lead'
   const roleParam = searchParams.get('role');
@@ -27,7 +28,7 @@ export function RoomContainer() {
 
   const closerName = searchParams.get('closerName') || defaultCloserName;
   const leadName = searchParams.get('name') || defaultLeadName;
-  const roomTitle = searchParams.get('title') || `Reunião Estratégica #${roomId}`;
+  const roomTitle = searchParams.get('title') || `Reunião Estratégica #${rawRoomId}`;
 
   // Media streams & controls state
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -36,6 +37,15 @@ export function RoomContainer() {
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
+
+  // Peer & Connection States
+  const [connectionStatus, setConnectionStatus] = useState<
+    'connecting' | 'waiting' | 'connected' | 'disconnected'
+  >('waiting');
+  const peerRef = useRef<any>(null);
+  const activeCallRef = useRef<any>(null);
+  const dataConnRef = useRef<any>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
 
   // Active speaking states
   const [isLeadSpeaking, setIsLeadSpeaking] = useState(false);
@@ -67,6 +77,11 @@ export function RoomContainer() {
     }
   ]);
 
+  // Keep localStreamRef synced
+  useEffect(() => {
+    localStreamRef.current = localStream;
+  }, [localStream]);
+
   // Meeting Timer
   useEffect(() => {
     const timer = setInterval(() => {
@@ -81,7 +96,7 @@ export function RoomContainer() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Safe WebRTC local media initialization with graceful fallback
+  // Safe WebRTC local media initialization
   useEffect(() => {
     let mounted = true;
 
@@ -89,15 +104,23 @@ export function RoomContainer() {
       try {
         if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-            audio: true
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: 'user'
+            },
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
           });
           if (mounted) {
             setLocalStream(stream);
           }
         }
       } catch (err) {
-        console.warn('WebRTC Camera/Mic indisponível ou permissão não concedida, operando em modo avatar virtual:', err);
+        console.warn('Câmera/Mic indisponível ou permissão pendente, operando com fallback:', err);
         if (mounted) {
           setIsVideoOff(true);
         }
@@ -108,11 +131,429 @@ export function RoomContainer() {
 
     return () => {
       mounted = false;
-      if (localStream) {
-        localStream.getTracks().forEach((track) => track.stop());
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop());
       }
     };
   }, []);
+
+  // Real-time Voice Activity Detection (VAD) using Web Audio API
+  useEffect(() => {
+    if (!localStream) return;
+    const audioTrack = localStream.getAudioTracks()[0];
+    if (!audioTrack) return;
+
+    let audioContext: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let microphone: MediaStreamAudioSourceNode | null = null;
+    let animId: number;
+    let silenceCount = 0;
+
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      audioContext = new AudioCtx();
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.5;
+
+      microphone = audioContext.createMediaStreamSource(localStream);
+      microphone.connect(analyser);
+
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      const checkAudio = () => {
+        if (!analyser) return;
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          sum += dataArray[i];
+        }
+        const average = sum / bufferLength;
+
+        // If average volume is above threshold and mic is not muted
+        if (average > 15 && !isMuted) {
+          silenceCount = 0;
+          if (role === 'closer') {
+            setIsCloserSpeaking(true);
+          } else {
+            setIsLeadSpeaking(true);
+          }
+
+          if (dataConnRef.current && dataConnRef.current.open) {
+            try {
+              dataConnRef.current.send({
+                type: 'SPEAKING_STATE',
+                speaker: role,
+                isSpeaking: true
+              });
+            } catch (_) {}
+          }
+        } else {
+          silenceCount++;
+          if (silenceCount > 15) {
+            if (role === 'closer') {
+              setIsCloserSpeaking(false);
+            } else {
+              setIsLeadSpeaking(false);
+            }
+            if (dataConnRef.current && dataConnRef.current.open) {
+              try {
+                dataConnRef.current.send({
+                  type: 'SPEAKING_STATE',
+                  speaker: role,
+                  isSpeaking: false
+                });
+              } catch (_) {}
+            }
+          }
+        }
+
+        animId = requestAnimationFrame(checkAudio);
+      };
+
+      checkAudio();
+    } catch (err) {
+      console.warn('Erro ao inicializar Voice Activity Detection:', err);
+    }
+
+    return () => {
+      if (animId) cancelAnimationFrame(animId);
+      if (microphone) microphone.disconnect();
+      if (audioContext && audioContext.state !== 'closed') {
+        audioContext.close().catch(() => {});
+      }
+    };
+  }, [localStream, isMuted, role]);
+
+  // Speech simulation & AI Copilot Analysis
+  const handleSimulateSpeech = useCallback(
+    (text: string, speaker: 'closer' | 'lead') => {
+      // 1. Speaking animation trigger
+      if (speaker === 'lead') {
+        setIsLeadSpeaking(true);
+        setTimeout(() => setIsLeadSpeaking(false), 2500);
+      } else {
+        setIsCloserSpeaking(true);
+        setTimeout(() => setIsCloserSpeaking(false), 2500);
+      }
+
+      // 2. Real-time Copilot Engine Analysis
+      const analysis = analyzeSpeech(text, currentFrameworkId, currentStageId);
+
+      // 3. Update Objection Radar
+      if (analysis.detectedObjection) {
+        setActiveObjection(analysis.detectedObjection);
+      }
+
+      // 4. Update Framework Stage if advanced
+      if (analysis.isStageAdvanced && analysis.nextStageId) {
+        setCurrentStageId(analysis.nextStageId);
+      }
+
+      // 5. Update Recommended Question
+      if (analysis.recommendedQuestion) {
+        setRecommendedQuestion(analysis.recommendedQuestion);
+      }
+
+      // 6. Update Transcript
+      const newEntry: TranscriptEntry = {
+        id: `entry-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        speaker,
+        text,
+        timestamp: formatDuration(durationSeconds),
+        detectedObjection: analysis.detectedObjection,
+        stageAdvancement: analysis.isStageAdvanced ? analysis.nextStageTitle : undefined
+      };
+
+      setTranscript((prev) => [...prev, newEntry]);
+
+      // 7. Auto-check items if speech matches keywords
+      const fw = getFramework(currentFrameworkId);
+      const activeStage = fw.stages.find((s) => s.id === (analysis.nextStageId || currentStageId));
+      if (activeStage) {
+        activeStage.checklistItems.forEach((item, idx) => {
+          const lowerText = text.toLowerCase();
+          const lowerItem = item.toLowerCase();
+          const itemKeywords = lowerItem.split(' ').filter((w) => w.length > 4);
+          const hasMatch = itemKeywords.some((w) => lowerText.includes(w));
+          if (hasMatch) {
+            setChecklistState((prev) => ({
+              ...prev,
+              [`${activeStage.id}-${idx}`]: true
+            }));
+          }
+        });
+      }
+    },
+    [currentFrameworkId, currentStageId, durationSeconds]
+  );
+
+  // PeerJS WebRTC P2P Inter-Device Connection
+  useEffect(() => {
+    let isSubscribed = true;
+    let peerInstance: any = null;
+    let heartbeatTimer: any = null;
+
+    const myPeerId = `salesmeet-${cleanRoomId}-${role}`;
+    const targetPeerId = `salesmeet-${cleanRoomId}-${role === 'closer' ? 'lead' : 'closer'}`;
+
+    async function initPeer() {
+      try {
+        const { Peer } = await import('peerjs');
+        if (!isSubscribed) return;
+
+        // Configure standard public STUN servers for NAT/Firewall traversal
+        peerInstance = new Peer(myPeerId, {
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' },
+              { urls: 'stun:stun3.l.google.com:19302' },
+              { urls: 'stun:stun4.l.google.com:19302' },
+              { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+          }
+        });
+
+        peerRef.current = peerInstance;
+
+        peerInstance.on('open', (id: string) => {
+          if (!isSubscribed) return;
+          console.log(`[WebRTC P2P] Conectado ao servidor de sinalização como: ${id}`);
+          setConnectionStatus('waiting');
+          attemptConnectionToPeer();
+        });
+
+        // Handle incoming video/audio call
+        peerInstance.on('call', (incomingCall: any) => {
+          if (!isSubscribed) return;
+          console.log('[WebRTC P2P] Chamada recebida de:', incomingCall.peer);
+          activeCallRef.current = incomingCall;
+
+          const streamToSend = localStreamRef.current || new MediaStream();
+          incomingCall.answer(streamToSend);
+
+          incomingCall.on('stream', (remoteMediaStream: MediaStream) => {
+            if (!isSubscribed) return;
+            console.log('[WebRTC P2P] Stream remoto de vídeo/áudio recebido!');
+            setRemoteStream(remoteMediaStream);
+            setConnectionStatus('connected');
+          });
+
+          incomingCall.on('close', () => {
+            if (!isSubscribed) return;
+            setRemoteStream(null);
+            setConnectionStatus('waiting');
+          });
+
+          incomingCall.on('error', (err: any) => {
+            console.warn('[WebRTC P2P] Erro na chamada recebida:', err);
+          });
+        });
+
+        // Handle incoming data channel connection
+        peerInstance.on('connection', (conn: any) => {
+          if (!isSubscribed) return;
+          console.log('[WebRTC P2P] Canal de dados estabelecido com:', conn.peer);
+          dataConnRef.current = conn;
+          setupDataChannelListeners(conn);
+        });
+
+        peerInstance.on('error', (err: any) => {
+          if (!isSubscribed) return;
+          console.warn('[WebRTC P2P] Status do Peer:', err.type, err.message);
+          // peer-unavailable is expected while waiting for the second participant to enter
+          if (err.type === 'peer-unavailable') {
+            setConnectionStatus('waiting');
+          }
+        });
+
+        peerInstance.on('disconnected', () => {
+          if (!isSubscribed) return;
+          setConnectionStatus('waiting');
+          try {
+            peerInstance.reconnect();
+          } catch (_) {}
+        });
+
+        function setupDataChannelListeners(conn: any) {
+          conn.on('data', (data: any) => {
+            if (!isSubscribed || !data) return;
+
+            // When Lead speaks on mobile, Closer's screen triggers Copilot analysis
+            if (data.type === 'LEAD_SPEECH' && role === 'closer') {
+              console.log('[WebRTC Data] Fala do Lead recebida via P2P:', data.text);
+              handleSimulateSpeech(data.text, 'lead');
+            }
+
+            // Sync speaking glow indicator
+            if (data.type === 'SPEAKING_STATE') {
+              if (data.speaker === 'lead') {
+                setIsLeadSpeaking(data.isSpeaking);
+              } else if (data.speaker === 'closer') {
+                setIsCloserSpeaking(data.isSpeaking);
+              }
+            }
+          });
+        }
+
+        function attemptConnectionToPeer() {
+          if (!peerInstance || peerInstance.destroyed) return;
+
+          // Connect Data Channel
+          if (!dataConnRef.current || !dataConnRef.current.open) {
+            try {
+              const conn = peerInstance.connect(targetPeerId);
+              dataConnRef.current = conn;
+              conn.on('open', () => {
+                console.log('[WebRTC Data] Conectado ao outro participante!');
+                conn.send({ type: 'HANDSHAKE', role, name: role === 'closer' ? closerName : leadName });
+              });
+              setupDataChannelListeners(conn);
+            } catch (_) {}
+          }
+
+          // Call Remote Peer with local media stream
+          if (localStreamRef.current && (!activeCallRef.current || !remoteStream)) {
+            try {
+              const call = peerInstance.call(targetPeerId, localStreamRef.current);
+              activeCallRef.current = call;
+
+              call.on('stream', (remoteMediaStream: MediaStream) => {
+                if (!isSubscribed) return;
+                console.log('[WebRTC P2P] Stream remoto recebido via chamada originada!');
+                setRemoteStream(remoteMediaStream);
+                setConnectionStatus('connected');
+              });
+
+              call.on('close', () => {
+                if (!isSubscribed) return;
+                setRemoteStream(null);
+                setConnectionStatus('waiting');
+              });
+            } catch (_) {}
+          }
+        }
+
+        // Heartbeat retry to establish connection once the other peer enters
+        heartbeatTimer = setInterval(() => {
+          if (!isSubscribed) return;
+          if (!remoteStream) {
+            attemptConnectionToPeer();
+          }
+        }, 3000);
+      } catch (err) {
+        console.warn('Erro ao inicializar PeerJS:', err);
+      }
+    }
+
+    initPeer();
+
+    // Clean up on beforeunload and unmount
+    const handleBeforeUnload = () => {
+      if (peerInstance && !peerInstance.destroyed) {
+        peerInstance.destroy();
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      isSubscribed = false;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (activeCallRef.current) activeCallRef.current.close();
+      if (dataConnRef.current) dataConnRef.current.close();
+      if (peerInstance && !peerInstance.destroyed) {
+        peerInstance.destroy();
+      }
+    };
+  }, [cleanRoomId, role, closerName, leadName, handleSimulateSpeech, remoteStream]);
+
+  // Lead Device Silent Speech Recognition (Transmits Lead's voice to Closer's Copilot via WebRTC)
+  useEffect(() => {
+    if (role !== 'lead' || typeof window === 'undefined') return;
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) return;
+
+    let recognition: any = null;
+    let silenceTimer: any = null;
+    let isActive = true;
+
+    try {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'pt-BR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event: any) => {
+        let currentInterim = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const result = event.results[i];
+          if (result.isFinal) {
+            const finalTranscript = result[0].transcript.trim();
+            if (finalTranscript && dataConnRef.current && dataConnRef.current.open) {
+              if (silenceTimer) clearTimeout(silenceTimer);
+              dataConnRef.current.send({
+                type: 'LEAD_SPEECH',
+                text: finalTranscript
+              });
+            }
+          } else {
+            currentInterim += result[0].transcript;
+          }
+        }
+
+        if (currentInterim.trim()) {
+          if (silenceTimer) clearTimeout(silenceTimer);
+          silenceTimer = setTimeout(() => {
+            const captured = currentInterim.trim();
+            if (captured && dataConnRef.current && dataConnRef.current.open) {
+              dataConnRef.current.send({
+                type: 'LEAD_SPEECH',
+                text: captured
+              });
+            }
+          }, 900);
+        }
+      };
+
+      recognition.onerror = (err: any) => {
+        // Silently ignore non-critical speech errors (no-speech, aborted)
+        if (err.error !== 'no-speech' && err.error !== 'aborted') {
+          console.warn('[Lead Speech Recognition]', err.error);
+        }
+      };
+
+      recognition.onend = () => {
+        // Auto-restart recognition while Lead is in the call
+        if (isActive) {
+          try {
+            recognition.start();
+          } catch (_) {}
+        }
+      };
+
+      // Start listening to the Lead
+      recognition.start();
+    } catch (err) {
+      console.warn('Erro ao inicializar reconhecimento de voz no Lead:', err);
+    }
+
+    return () => {
+      isActive = false;
+      if (silenceTimer) clearTimeout(silenceTimer);
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch (_) {}
+      }
+    };
+  }, [role]);
 
   // Media Toggle Handlers
   const handleToggleMic = useCallback(() => {
@@ -167,74 +608,14 @@ export function RoomContainer() {
     if (screenTrackRef.current) {
       screenTrackRef.current.stop();
     }
+    if (peerRef.current && !peerRef.current.destroyed) {
+      peerRef.current.destroy();
+    }
     const confirmLeave = window.confirm('Deseja realmente encerrar a conferência?');
     if (confirmLeave) {
       router.push('/');
     }
   }, [localStream, router]);
-
-  // Speech simulation & AI Copilot Analysis
-  const handleSimulateSpeech = useCallback(
-    (text: string, speaker: 'closer' | 'lead') => {
-      // 1. Speaking animation trigger
-      if (speaker === 'lead') {
-        setIsLeadSpeaking(true);
-        setTimeout(() => setIsLeadSpeaking(false), 2500);
-      } else {
-        setIsCloserSpeaking(true);
-        setTimeout(() => setIsCloserSpeaking(false), 2500);
-      }
-
-      // 2. Real-time Copilot Engine Analysis
-      const analysis = analyzeSpeech(text, currentFrameworkId, currentStageId);
-
-      // 3. Update Objection Radar
-      if (analysis.detectedObjection) {
-        setActiveObjection(analysis.detectedObjection);
-      }
-
-      // 4. Update Framework Stage if advanced
-      if (analysis.isStageAdvanced && analysis.nextStageId) {
-        setCurrentStageId(analysis.nextStageId);
-      }
-
-      // 5. Update Recommended Question
-      if (analysis.recommendedQuestion) {
-        setRecommendedQuestion(analysis.recommendedQuestion);
-      }
-
-      // 6. Update Transcript
-      const newEntry: TranscriptEntry = {
-        id: `entry-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-        speaker,
-        text,
-        timestamp: formatDuration(durationSeconds),
-        detectedObjection: analysis.detectedObjection,
-        stageAdvancement: analysis.isStageAdvanced ? analysis.nextStageTitle : undefined
-      };
-
-      setTranscript((prev) => [...prev, newEntry]);
-
-      // 7. Auto-check items if speech matches keywords
-      const fw = getFramework(currentFrameworkId);
-      const activeStage = fw.stages.find((s) => s.id === (analysis.nextStageId || currentStageId));
-      if (activeStage) {
-        activeStage.checklistItems.forEach((item, idx) => {
-          const lowerText = text.toLowerCase();
-          const lowerItem = item.toLowerCase();
-          const itemKeywords = lowerItem.split(' ').filter((w) => w.length > 4);
-          const hasMatch = itemKeywords.some((w) => lowerText.includes(w));
-          if (hasMatch) {
-            setChecklistState((prev) => ({
-              ...prev,
-              [`${activeStage.id}-${idx}`]: true
-            }));
-          }
-        });
-      }
-    },
-    [currentFrameworkId, currentStageId, durationSeconds]
-  );
 
   const handleStageChange = useCallback(
     (stageId: string) => {
@@ -269,6 +650,7 @@ export function RoomContainer() {
       <CloserView
         roomTitle={roomTitle}
         durationFormatted={formatDuration(durationSeconds)}
+        connectionStatus={connectionStatus}
         localStream={localStream}
         remoteStream={remoteStream}
         isMuted={isMuted}
@@ -303,6 +685,7 @@ export function RoomContainer() {
     <LeadView
       roomTitle={roomTitle}
       durationFormatted={formatDuration(durationSeconds)}
+      connectionStatus={connectionStatus}
       localStream={localStream}
       remoteStream={remoteStream}
       isMuted={isMuted}
@@ -319,3 +702,4 @@ export function RoomContainer() {
     />
   );
 }
+

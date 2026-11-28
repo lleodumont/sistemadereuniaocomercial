@@ -59,17 +59,19 @@ export function VideoTile({
           : 'border-zinc-800/80 hover:border-zinc-700'
       }`}
     >
-      {/* Video Element */}
-      {hasActiveVideoStream ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted={isLocal}
-          className={`w-full h-full object-cover ${isLocal && !isScreenShare ? 'scale-x-[-1]' : ''}`}
-        />
-      ) : (
-        /* Sleek Avatar Fallback */
+      {/* Video Element (always mounted in DOM so remote audio tracks never drop) */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted={isLocal}
+        className={`w-full h-full object-cover ${
+          isLocal && !isScreenShare ? 'scale-x-[-1]' : ''
+        } ${hasActiveVideoStream ? 'block' : 'hidden'}`}
+      />
+
+      {/* Sleek Avatar Fallback when video track is off or unavailable */}
+      {!hasActiveVideoStream && (
         <div className="flex flex-col items-center justify-center p-6 text-center select-none">
           <div className="relative mb-3">
             {isSpeaking && (

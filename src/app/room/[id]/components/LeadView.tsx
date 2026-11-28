@@ -8,6 +8,7 @@ import { ShieldCheck, Users } from 'lucide-react';
 interface LeadViewProps {
   roomTitle: string;
   durationFormatted: string;
+  connectionStatus?: 'connecting' | 'waiting' | 'connected' | 'disconnected';
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   isMuted: boolean;
@@ -26,6 +27,7 @@ interface LeadViewProps {
 export function LeadView({
   roomTitle,
   durationFormatted,
+  connectionStatus = 'waiting',
   localStream,
   remoteStream,
   isMuted,
@@ -51,9 +53,15 @@ export function LeadView({
           <div>
             <h1 className="text-sm font-semibold text-zinc-100">{roomTitle}</h1>
             <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-              <span className="flex items-center gap-1 text-emerald-400">
-                <ShieldCheck className="w-3 h-3" /> Conexão segura ponta a ponta
-              </span>
+              {connectionStatus === 'connected' ? (
+                <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Conexão ponta a ponta ativa
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 text-amber-400 font-medium animate-pulse">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" /> Conectando à reunião...
+                </span>
+              )}
               <span>•</span>
               <span className="font-mono">{durationFormatted}</span>
             </div>

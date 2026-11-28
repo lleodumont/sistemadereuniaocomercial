@@ -18,6 +18,7 @@ import { Objection, TranscriptEntry } from '@/types/sales';
 interface CloserViewProps {
   roomTitle: string;
   durationFormatted: string;
+  connectionStatus?: 'connecting' | 'waiting' | 'connected' | 'disconnected';
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   isMuted: boolean;
@@ -48,6 +49,7 @@ interface CloserViewProps {
 export function CloserView({
   roomTitle,
   durationFormatted,
+  connectionStatus = 'waiting',
   localStream,
   remoteStream,
   isMuted,
@@ -93,9 +95,17 @@ export function CloserView({
               </span>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-              <span className="flex items-center gap-1 text-emerald-400">
-                <ShieldCheck className="w-3 h-3" /> WebRTC Conectado
-              </span>
+              {connectionStatus === 'connected' ? (
+                <span className="flex items-center gap-1 text-emerald-400 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  P2P Conectado (Áudio & Vídeo Ativos)
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-amber-400 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  Aguardando entrada do cliente...
+                </span>
+              )}
               <span>•</span>
               <span className="font-mono">{durationFormatted}</span>
             </div>
