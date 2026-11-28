@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   ChevronRight,
   BookOpen,
+  Plus,
 } from 'lucide-react';
 import { ScheduledRoom, Framework, Objection } from '@/types/sales';
 import { getRooms, getFrameworks, getObjections } from '@/lib/storage';
@@ -153,11 +154,11 @@ export default function DashboardPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/agendamentos"
+                href="/nova-reuniao"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 shadow-lg shadow-emerald-950/50 hover:shadow-emerald-900/70 transition-all active:scale-[0.98]"
               >
-                <Calendar className="h-4 w-4" />
-                <span>Agendar Nova Reunião</span>
+                <Plus className="h-4 w-4" />
+                <span>Nova Reunião</span>
               </Link>
             </div>
           </div>

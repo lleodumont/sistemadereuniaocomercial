@@ -202,88 +202,26 @@ export function Navbar() {
               })}
             </nav>
 
-            {/* Right Action: Google Meet style Dropdown */}
-            <div className="hidden sm:flex items-center gap-3 relative" ref={dropdownRef}>
-              <button
-                type="button"
-                onClick={() => setDropdownOpen(!dropdownOpen)}
+            {/* Right Action button */}
+            <div className="hidden sm:flex items-center gap-3">
+              <Link
+                href="/nova-reuniao"
                 className="group inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 shadow-md shadow-emerald-950/40 hover:shadow-emerald-900/60 active:scale-[0.98] transition-all border border-emerald-500/30 cursor-pointer"
               >
                 <Plus className="h-4 w-4 transition-transform group-hover:rotate-90 duration-200" />
                 <span>Nova Reunião</span>
-                <ChevronDown className={`h-3.5 w-3.5 text-emerald-200 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {/* Dropdown Menu */}
-              {dropdownOpen && (
-                <div className="absolute right-0 top-12 w-72 rounded-2xl bg-zinc-900/95 border border-zinc-700/80 shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
-                  <button
-                    type="button"
-                    onClick={handleStartInstantMeeting}
-                    className="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-zinc-800/90 text-left transition-colors group cursor-pointer"
-                  >
-                    <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0 mt-0.5">
-                      <Zap className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white block group-hover:text-emerald-300">
-                        Iniciar Reunião Agora
-                      </span>
-                      <span className="text-[11px] text-zinc-400 leading-tight block mt-0.5">
-                        Cria a sala e entra imediatamente com a IA ativa (link do lead copiado).
-                      </span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleCreateQuickLink}
-                    className="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-zinc-800/90 text-left transition-colors group cursor-pointer"
-                  >
-                    <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 shrink-0 mt-0.5">
-                      <LinkIcon className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white block group-hover:text-indigo-300">
-                        Criar Link para Enviar
-                      </span>
-                      <span className="text-[11px] text-zinc-400 leading-tight block mt-0.5">
-                        Gera um link rápido para você enviar no WhatsApp agora.
-                      </span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleOpenScheduleModal}
-                    className="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-zinc-800/90 text-left transition-colors group cursor-pointer border-t border-zinc-800 mt-1 pt-2"
-                  >
-                    <div className="p-2 rounded-lg bg-teal-500/20 text-teal-400 border border-teal-500/30 shrink-0 mt-0.5">
-                      <Calendar className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white block group-hover:text-teal-300">
-                        Programar Reunião
-                      </span>
-                      <span className="text-[11px] text-zinc-400 leading-tight block mt-0.5">
-                        Definir nome do lead, empresa, data/hora e roteiro consultivo.
-                      </span>
-                    </div>
-                  </button>
-                </div>
-              )}
+              </Link>
             </div>
 
             {/* Mobile hamburger menu */}
             <div className="flex md:hidden items-center gap-2">
-              <button
-                type="button"
-                onClick={handleStartInstantMeeting}
+              <Link
+                href="/nova-reuniao"
                 className="p-2 rounded-lg bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 cursor-pointer"
-                title="Iniciar Reunião Agora"
+                title="Nova Reunião"
               >
-                <Zap className="h-5 w-5" />
-              </button>
+                <Plus className="h-5 w-5" />
+              </Link>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
