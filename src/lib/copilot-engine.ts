@@ -205,7 +205,7 @@ export const DEFAULT_OBJECTIONS: Objection[] = [
   },
   {
     id: 'obj_decision_maker',
-    title: 'Decisor Ausente / Alinhar com Sócio',
+    title: 'Decisor Ausente / Alinhar com Sócio ou Esposa',
     category: 'decision_maker',
     triggers: [
       'preciso falar com meu sócio',
@@ -217,13 +217,30 @@ export const DEFAULT_OBJECTIONS: Objection[] = [
       'minha equipe precisa aprovar',
       'não decido sozinho',
       'preciso validar internamente',
-      'preciso consultar o financeiro'
+      'preciso consultar o financeiro',
+      'conversar com a esposa',
+      'conversar com minha esposa',
+      'falar com a esposa',
+      'falar com minha esposa',
+      'ver com a esposa',
+      'ver com minha esposa',
+      'minha esposa',
+      'esposa concorda',
+      'esposa precisa aprovar',
+      'meu marido',
+      'falar com meu marido',
+      'conversar com meu marido',
+      'ver com meu marido',
+      'alinhar com a patroa',
+      'ver com a patroa',
+      'decisão com a esposa',
+      'decisão em casal'
     ],
     counterStrategy: {
-      validation: 'Faz todo sentido. Decisões estratégicas desse porte realmente precisam de alinhamento estreito entre os sócios.',
-      question: 'Se dependesse exclusivamente de você neste momento, nós iniciaríamos? E qual ponto você prevê que seu sócio terá maior dúvida ou resistência?',
-      trapToAvoid: 'NUNCA deixe o lead tentar vender a sua solução sozinho para o sócio. Ele não tem os argumentos e as respostas técnicas.',
-      proTip: 'Ofereça ser o suporte: "Vamos fazer um alinhamento rápido de 15 minutos nós três juntos para eu responder às dúvidas do seu sócio direto?"'
+      validation: 'Faz total sentido. Decisões importantes e investimentos estratégicos realmente precisam de alinhamento com quem compartilha os passos e a vida com você.',
+      question: 'Se dependesse exclusivamente de você neste momento, nós iniciaríamos? E na sua visão, qual é o principal ponto que sua esposa/sócio vai querer ter certeza para dar o ok?',
+      trapToAvoid: 'NUNCA desconsidere a opinião da esposa ou sócio tentando forçar o fechamento na hora. Também não deixe o lead tentar explicar a solução sozinho em casa sem os números e a clareza que você deu.',
+      proTip: 'Proponha incluir a pessoa decisora: "Que tal fazermos uma rápida chamada de 10 minutos hoje ou amanhã com ela/ele junto, para eu tirar qualquer dúvida que restar direto com os dois?"'
     }
   },
   {
@@ -405,7 +422,8 @@ export function analyzeSpeech(
     {
       category: 'decision_maker',
       keywords: [
-        'socio', 'socia', 'diretor', 'diretoria', 'conselho', 'board', 'financeiro',
+        'socio', 'socia', 'esposa', 'marido', 'conjuge', 'patroa', 'familia', 'parceiro', 'parceira', 'casal',
+        'diretor', 'diretoria', 'conselho', 'board', 'financeiro',
         'aprovar', 'aprovacao', 'decidir sozinho', 'validar internamente', 'alinhar com'
       ]
     },

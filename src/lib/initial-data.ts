@@ -194,7 +194,14 @@ export const INITIAL_OBJECTIONS: Objection[] = [
       'não decido sozinho',
       'preciso levar para a diretoria',
       'vou conversar com meu sócio',
-      'preciso aprovar com o conselho'
+      'preciso aprovar com o conselho',
+      'conversar com a esposa',
+      'conversar com minha esposa',
+      'falar com a esposa',
+      'minha esposa',
+      'ver com minha esposa',
+      'meu marido',
+      'falar com meu marido'
     ],
     counterStrategy: {
       validation: 'Faz todo sentido. Decisões estratégicas que mexem com a meta comercial de uma empresa devem mesmo ser alinhadas entre os sócios.',
