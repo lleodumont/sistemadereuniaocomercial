@@ -34,6 +34,8 @@ interface CloserViewProps {
   activeObjection: Objection | null;
   recommendedQuestion: string;
   checklistState: Record<string, boolean>;
+  isRecording?: boolean;
+  onToggleRecording?: () => void;
   onToggleMic: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
@@ -65,6 +67,8 @@ export function CloserView({
   activeObjection,
   recommendedQuestion,
   checklistState,
+  isRecording = true,
+  onToggleRecording,
   onToggleMic,
   onToggleVideo,
   onToggleScreenShare,
@@ -253,6 +257,8 @@ export function CloserView({
         isVideoOff={isVideoOff}
         isScreenSharing={isScreenSharing}
         isCopilotOpen={isCopilotOpen}
+        isRecording={isRecording}
+        onToggleRecording={onToggleRecording}
         onToggleMic={onToggleMic}
         onToggleVideo={onToggleVideo}
         onToggleScreenShare={onToggleScreenShare}

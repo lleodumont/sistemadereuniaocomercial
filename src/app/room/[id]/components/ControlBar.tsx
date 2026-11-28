@@ -20,11 +20,13 @@ interface ControlBarProps {
   isVideoOff: boolean;
   isScreenSharing: boolean;
   isCopilotOpen?: boolean;
+  isRecording?: boolean;
   role: 'closer' | 'lead';
   onToggleMic: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
   onToggleCopilot?: () => void;
+  onToggleRecording?: () => void;
   onLeaveCall: () => void;
   roomTitle?: string;
   durationFormatted?: string;
@@ -35,11 +37,13 @@ export function ControlBar({
   isVideoOff,
   isScreenSharing,
   isCopilotOpen = true,
+  isRecording = true,
   role,
   onToggleMic,
   onToggleVideo,
   onToggleScreenShare,
   onToggleCopilot,
+  onToggleRecording,
   onLeaveCall,
   roomTitle = 'Reunião Comercial',
   durationFormatted = '00:00'
@@ -58,7 +62,7 @@ export function ControlBar({
 
   return (
     <footer className="w-full bg-zinc-950/95 backdrop-blur-xl border-t border-zinc-800/80 px-4 py-3 flex items-center justify-between z-40 select-none">
-      {/* Left: Room Info */}
+      {/* Left: Room Info & Cloud Recording Badge */}
       <div className="flex items-center gap-3 min-w-[200px]">
         <div className="hidden sm:flex flex-col">
           <div className="flex items-center gap-2">
@@ -71,6 +75,26 @@ export function ControlBar({
           </div>
           <span className="text-xs text-zinc-400 font-mono">{durationFormatted}</span>
         </div>
+
+        {/* Closer Cloud Recording Indicator */}
+        {role === 'closer' && (
+          <div
+            onClick={onToggleRecording}
+            title={isRecording ? 'Gravação ativa na nuvem (Clique para pausar)' : 'Gravação pausada (Clique para retomar)'}
+            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-all ${
+              isRecording
+                ? 'bg-rose-950/70 border-rose-600/50 text-rose-300'
+                : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isRecording ? 'bg-rose-500 animate-pulse' : 'bg-zinc-500'
+              }`}
+            />
+            <span>{isRecording ? 'REC Nuvem' : 'REC Pausado'}</span>
+          </div>
+        )}
       </div>
 
       {/* Center: Essential Meeting Controls (Google Meet style) */}

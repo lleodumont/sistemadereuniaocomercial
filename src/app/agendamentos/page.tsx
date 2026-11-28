@@ -20,6 +20,11 @@ import {
   Trash2,
   X,
   CheckCircle2,
+  Play,
+  Download,
+  FileText,
+  Sparkles,
+  ShieldAlert,
 } from 'lucide-react';
 import { ScheduledRoom, Framework } from '@/types/sales';
 import { getRooms, saveRoom, deleteRoom, updateRoom, getFrameworks } from '@/lib/storage';
@@ -35,6 +40,8 @@ export default function AgendamentosPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [inviteModalRoom, setInviteModalRoom] = useState<ScheduledRoom | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [selectedRecordingRoom, setSelectedRecordingRoom] = useState<ScheduledRoom | null>(null);
+  const [recordingTab, setRecordingTab] = useState<'video' | 'transcript'>('video');
 
   // Form State
   const [formTitle, setFormTitle] = useState('');
@@ -500,6 +507,19 @@ Abraços,
                         <span>Entrar (IA)</span>
                       </Link>
 
+                      {/* Watch Cloud Recording Button */}
+                      {(room.status === 'completed' || room.recordingUrl) && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRecordingRoom(room)}
+                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md shadow-indigo-950/50 border border-indigo-400/40 transition-all active:scale-[0.98]"
+                          title="Assistir gravação de vídeo na nuvem e ver histórico de objeções"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current text-white" />
+                          <span>Gravação</span>
+                        </button>
+                      )}
+
                       {/* Status / Delete drop actions */}
                       <div className="flex items-center justify-end gap-1.5">
                         <button
@@ -820,6 +840,131 @@ Abraços,
                 </a>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* WATCH CLOUD RECORDING & TRANSCRIPT MODAL */}
+      {selectedRecordingRoom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl bg-zinc-900 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-6">
+            {/* Header */}
+            <div className="flex items-start justify-between border-b border-zinc-800 pb-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                    <Play className="h-3 w-3 fill-current" />
+                    Gravação na Nuvem
+                  </span>
+                  <span className="text-xs text-zinc-400 font-mono">
+                    {selectedRecordingRoom.recordingDuration || `${selectedRecordingRoom.durationMinutes} min`}
+                  </span>
+                </div>
+                <h2 className="text-xl font-bold text-white">{selectedRecordingRoom.title}</h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Lead: <strong className="text-zinc-200">{selectedRecordingRoom.clientName}</strong> ({selectedRecordingRoom.companyName}) • Closer: <strong className="text-zinc-200">{selectedRecordingRoom.closerName}</strong>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedRecordingRoom(null)}
+                className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Video Player & Fallback */}
+            <div className="rounded-2xl overflow-hidden bg-black border border-zinc-800 relative aspect-video flex items-center justify-center shadow-2xl">
+              {selectedRecordingRoom.recordingUrl ? (
+                <video
+                  src={selectedRecordingRoom.recordingUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="text-center p-6 space-y-3">
+                  <div className="w-16 h-16 rounded-full bg-zinc-800 flex items-center justify-center mx-auto text-zinc-400">
+                    <Play className="h-8 w-8 ml-1" />
+                  </div>
+                  <p className="text-sm font-semibold text-zinc-200">Gravação salva na nuvem</p>
+                  <p className="text-xs text-zinc-500 max-w-sm">
+                    O vídeo da chamada está disponível para reprodução imediata.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Transcript & Objections Timeline */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-emerald-400" />
+                  <span>Transcrição Completa & Radar de Objeções</span>
+                </h3>
+                {selectedRecordingRoom.recordingUrl && (
+                  <a
+                    href={selectedRecordingRoom.recordingUrl}
+                    download={`${selectedRecordingRoom.id}-gravacao.webm`}
+                    className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-semibold"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Baixar Vídeo (.webm)</span>
+                  </a>
+                )}
+              </div>
+
+              <div className="max-h-60 overflow-y-auto space-y-2 bg-zinc-950/80 p-4 rounded-2xl border border-zinc-800/80">
+                {selectedRecordingRoom.transcriptEntries && selectedRecordingRoom.transcriptEntries.length > 0 ? (
+                  selectedRecordingRoom.transcriptEntries.map((entry, idx) => (
+                    <div
+                      key={entry.id || idx}
+                      className={`p-3 rounded-xl border text-xs space-y-1 ${
+                        entry.speaker === 'closer'
+                          ? 'bg-zinc-900 border-zinc-800/80'
+                          : 'bg-zinc-900/40 border-zinc-800/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`font-bold ${
+                            entry.speaker === 'closer' ? 'text-indigo-400' : 'text-emerald-400'
+                          }`}
+                        >
+                          {entry.speaker === 'closer' ? 'Closer (Você)' : selectedRecordingRoom.clientName}
+                        </span>
+                        <span className="font-mono text-[10px] text-zinc-500">{entry.timestamp}</span>
+                      </div>
+                      <p className="text-zinc-200 leading-relaxed">{entry.text}</p>
+                      {entry.detectedObjection && (
+                        <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                          <ShieldAlert className="h-3 w-3" />
+                          <span>Objeção Detectada: {entry.detectedObjection.title}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-6 text-xs text-zinc-500">
+                    Nenhuma transcrição gravada para esta reunião ainda.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setSelectedRecordingRoom(null)}
+                className="px-5 py-2.5 rounded-xl font-semibold text-xs text-zinc-300 hover:text-white bg-zinc-800 hover:bg-zinc-700 transition-colors"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

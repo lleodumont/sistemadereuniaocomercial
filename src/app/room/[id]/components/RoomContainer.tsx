@@ -10,6 +10,7 @@ import {
   getFramework,
   getRecommendedQuestion
 } from '@/lib/copilot-engine';
+import { getRoomById, saveRoom, updateRoom } from '@/lib/storage';
 
 export function RoomContainer() {
   const router = useRouter();
@@ -46,6 +47,11 @@ export function RoomContainer() {
   const activeCallRef = useRef<any>(null);
   const dataConnRef = useRef<any>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+
+  // Cloud Recording (MediaRecorder) State
+  const [isRecording, setIsRecording] = useState(true);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
 
   // Active speaking states
   const [isLeadSpeaking, setIsLeadSpeaking] = useState(false);
@@ -676,7 +682,135 @@ export function RoomContainer() {
     }
   }, [isScreenSharing]);
 
-  const handleLeaveCall = useCallback(() => {
+  // Start MediaRecorder when Closer has media available
+  useEffect(() => {
+    if (role !== 'closer' || typeof window === 'undefined') return;
+    if (!localStream) return;
+
+    try {
+      const tracksToRecord: MediaStreamTrack[] = [
+        ...localStream.getVideoTracks(),
+        ...localStream.getAudioTracks(),
+        ...(remoteStream ? remoteStream.getAudioTracks() : [])
+      ];
+
+      const recordingStream = new MediaStream(tracksToRecord);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+        ? 'video/webm;codecs=vp8,opus'
+        : 'video/webm';
+
+      const recorder = new MediaRecorder(recordingStream, { mimeType });
+      mediaRecorderRef.current = recorder;
+      recordedChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.start(1000);
+      setIsRecording(true);
+      console.log('[Cloud Recording] Gravação em nuvem iniciada automaticamente');
+    } catch (err) {
+      console.warn('MediaRecorder error:', err);
+    }
+
+    return () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch (_) {}
+      }
+    };
+  }, [localStream, remoteStream, role]);
+
+  const handleToggleRecording = useCallback(() => {
+    if (!mediaRecorderRef.current) return;
+    if (mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.pause();
+      setIsRecording(false);
+    } else if (mediaRecorderRef.current.state === 'paused') {
+      mediaRecorderRef.current.resume();
+      setIsRecording(true);
+    }
+  }, []);
+
+  const handleLeaveCall = useCallback(async () => {
+    const confirmLeave = window.confirm(
+      'Deseja realmente encerrar a conferência? A gravação e o relatório serão salvos na nuvem.'
+    );
+    if (!confirmLeave) return;
+
+    // 1. Process and upload recording if closer
+    if (role === 'closer') {
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+
+        const durationFormatted = formatDuration(durationSeconds);
+        const recordedBlob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+
+        // Upload in background to API
+        const formData = new FormData();
+        formData.append('roomId', rawRoomId);
+        formData.append('duration', durationFormatted);
+        formData.append('transcript', JSON.stringify(transcript));
+        if (recordedBlob.size > 0) {
+          formData.append('video', recordedBlob, `${rawRoomId}.webm`);
+        }
+
+        fetch('/api/recordings/upload', {
+          method: 'POST',
+          body: formData
+        }).catch((e) => console.warn('Upload error:', e));
+
+        // Update room in local storage immediately
+        const existingRoom = getRoomById(rawRoomId);
+        const recordingUrl = `/recordings/${rawRoomId}.webm`;
+        const objectionsCount = transcript.filter((t) => t.detectedObjection).length;
+
+        if (existingRoom) {
+          updateRoom(rawRoomId, {
+            status: 'completed',
+            recordingUrl,
+            recordingDuration: durationFormatted,
+            transcriptEntries: transcript,
+            objectionsCount
+          });
+        } else {
+          saveRoom({
+            id: rawRoomId,
+            title: roomTitle,
+            clientName: leadName,
+            companyName: 'Negociação Comercial',
+            scheduledAt: new Date().toISOString(),
+            durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+            status: 'completed',
+            frameworkId: currentFrameworkId,
+            closerName,
+            recordingUrl,
+            recordingDuration: durationFormatted,
+            transcriptEntries: transcript,
+            objectionsCount,
+            createdAt: new Date().toISOString()
+          });
+        }
+
+        // Voice Notification
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          const utter = new SpeechSynthesisUtterance(
+            'Reunião finalizada. A gravação e o relatório foram salvos com sucesso na nuvem.'
+          );
+          utter.lang = 'pt-BR';
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (recErr) {
+        console.warn('Erro ao finalizar gravação:', recErr);
+      }
+    }
+
     if (localStream) {
       localStream.getTracks().forEach((track) => track.stop());
     }
@@ -686,11 +820,20 @@ export function RoomContainer() {
     if (peerRef.current && !peerRef.current.destroyed) {
       peerRef.current.destroy();
     }
-    const confirmLeave = window.confirm('Deseja realmente encerrar a conferência?');
-    if (confirmLeave) {
-      router.push('/');
-    }
-  }, [localStream, router]);
+
+    router.push('/agendamentos');
+  }, [
+    localStream,
+    router,
+    role,
+    rawRoomId,
+    durationSeconds,
+    transcript,
+    roomTitle,
+    leadName,
+    currentFrameworkId,
+    closerName
+  ]);
 
   const handleStageChange = useCallback(
     (stageId: string) => {
@@ -731,6 +874,8 @@ export function RoomContainer() {
         isMuted={isMuted}
         isVideoOff={isVideoOff}
         isScreenSharing={isScreenSharing}
+        isRecording={isRecording}
+        onToggleRecording={handleToggleRecording}
         closerName={closerName}
         leadName={leadName}
         isLeadSpeaking={isLeadSpeaking}

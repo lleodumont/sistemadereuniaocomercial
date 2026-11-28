@@ -47,6 +47,10 @@ export interface ScheduledRoom {
   closerName: string;
   notes?: string;
   createdAt: string;
+  recordingUrl?: string;
+  recordingDuration?: string;
+  transcriptEntries?: TranscriptEntry[];
+  objectionsCount?: number;
 }
 
 export interface TranscriptEntry {
