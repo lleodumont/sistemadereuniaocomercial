@@ -74,10 +74,22 @@ export default function AgendamentosPage() {
       setRooms(getRooms());
       setFrameworks(getFrameworks());
     };
+
+    const handleOpenModalEvent = () => {
+      handleOpenModal();
+    };
+
     window.addEventListener('salesmeet-storage-update', handleStorageChange);
+    window.addEventListener('open-new-meeting-modal', handleOpenModalEvent);
+
+    if (typeof window !== 'undefined' && window.location.search.includes('novo=true')) {
+      handleOpenModal();
+    }
+
     return () => {
       clearTimeout(timer);
       window.removeEventListener('salesmeet-storage-update', handleStorageChange);
+      window.removeEventListener('open-new-meeting-modal', handleOpenModalEvent);
     };
   }, []);
 

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Sparkles,
   LayoutDashboard,
@@ -16,7 +16,18 @@ import {
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleNovaReuniaoClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (pathname === '/agendamentos') {
+      window.dispatchEvent(new CustomEvent('open-new-meeting-modal'));
+    } else {
+      router.push('/agendamentos?novo=true');
+    }
+    setMobileMenuOpen(false);
+  };
 
   if (pathname?.startsWith('/room')) {
     return null;
@@ -114,24 +125,26 @@ export function Navbar() {
 
           {/* Right Action buttons */}
           <div className="hidden sm:flex items-center gap-3">
-            <Link
-              href="/agendamentos"
-              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-md shadow-emerald-950/40 hover:shadow-emerald-900/60 active:scale-[0.98] transition-all border border-emerald-500/30"
+            <button
+              type="button"
+              onClick={handleNovaReuniaoClick}
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-md shadow-emerald-950/40 hover:shadow-emerald-900/60 active:scale-[0.98] transition-all border border-emerald-500/30 cursor-pointer"
             >
               <Plus className="h-4 w-4 transition-transform group-hover:rotate-90 duration-200" />
               <span>Nova Reunião</span>
-            </Link>
+            </button>
           </div>
 
           {/* Mobile hamburger menu */}
           <div className="flex md:hidden items-center gap-2">
-            <Link
-              href="/agendamentos"
-              className="p-2 rounded-lg bg-emerald-600/20 text-emerald-400 border border-emerald-500/30"
+            <button
+              type="button"
+              onClick={handleNovaReuniaoClick}
+              className="p-2 rounded-lg bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 cursor-pointer"
               title="Nova Reunião"
             >
               <Plus className="h-5 w-5" />
-            </Link>
+            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
