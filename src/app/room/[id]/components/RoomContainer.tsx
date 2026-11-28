@@ -289,7 +289,28 @@ export function RoomContainer() {
     [currentFrameworkId, currentStageId, durationSeconds]
   );
 
-  // PeerJS WebRTC P2P Inter-Device Connection
+  // Stable refs to prevent tearing down the WebRTC connection on re-renders
+  const handleSimulateSpeechRef = useRef(handleSimulateSpeech);
+  useEffect(() => {
+    handleSimulateSpeechRef.current = handleSimulateSpeech;
+  }, [handleSimulateSpeech]);
+
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  useEffect(() => {
+    remoteStreamRef.current = remoteStream;
+  }, [remoteStream]);
+
+  const closerNameRef = useRef(closerName);
+  useEffect(() => {
+    closerNameRef.current = closerName;
+  }, [closerName]);
+
+  const leadNameRef = useRef(leadName);
+  useEffect(() => {
+    leadNameRef.current = leadName;
+  }, [leadName]);
+
+  // PeerJS WebRTC P2P Inter-Device Connection (Runs ONCE per room/role)
   useEffect(() => {
     let isSubscribed = true;
     let peerInstance: any = null;
@@ -303,7 +324,7 @@ export function RoomContainer() {
         const { Peer } = await import('peerjs');
         if (!isSubscribed) return;
 
-        // Configure standard public STUN servers for NAT/Firewall traversal
+        // Configure standard STUN + Free OpenRelay TURN servers for 100% NAT/4G mobile firewall traversal
         peerInstance = new Peer(myPeerId, {
           config: {
             iceServers: [
@@ -312,7 +333,16 @@ export function RoomContainer() {
               { urls: 'stun:stun2.l.google.com:19302' },
               { urls: 'stun:stun3.l.google.com:19302' },
               { urls: 'stun:stun4.l.google.com:19302' },
-              { urls: 'stun:global.stun.twilio.com:3478' }
+              { urls: 'stun:global.stun.twilio.com:3478' },
+              {
+                urls: [
+                  'turn:openrelay.metered.ca:80',
+                  'turn:openrelay.metered.ca:443',
+                  'turn:openrelay.metered.ca:443?transport=tcp'
+                ],
+                username: 'openrelayproject',
+                credential: 'openrelayproject'
+              }
             ]
           }
         });
@@ -367,11 +397,10 @@ export function RoomContainer() {
           console.warn('[WebRTC P2P] Status do Peer:', err.type, err.message);
 
           if (err.type === 'unavailable-id') {
-            // ID was retained by server from previous reload, retry cleanly in 2.5s
-            console.log('[WebRTC P2P] ID em liberação, reconectando em 2.5s...');
+            console.log('[WebRTC P2P] ID em liberação, reconectando em 2s...');
             setTimeout(() => {
               if (isSubscribed) initPeer();
-            }, 2500);
+            }, 2000);
           } else if (err.type === 'peer-unavailable') {
             setConnectionStatus('waiting');
           }
@@ -392,7 +421,7 @@ export function RoomContainer() {
             // When Lead speaks on mobile, Closer's screen triggers Copilot analysis
             if (data.type === 'LEAD_SPEECH' && role === 'closer') {
               console.log('[WebRTC Data] Fala do Lead recebida via P2P:', data.text);
-              handleSimulateSpeech(data.text, 'lead');
+              handleSimulateSpeechRef.current(data.text, 'lead');
             }
 
             // Sync speaking glow indicator
@@ -412,21 +441,22 @@ export function RoomContainer() {
           // Connect Data Channel
           if (!dataConnRef.current || !dataConnRef.current.open) {
             try {
-              const conn = peerInstance.connect(targetPeerId);
+              const conn = peerInstance.connect(targetPeerId, { reliable: true });
               dataConnRef.current = conn;
               conn.on('open', () => {
                 console.log('[WebRTC Data] Conectado ao outro participante!');
-                conn.send({ type: 'HANDSHAKE', role, name: role === 'closer' ? closerName : leadName });
+                conn.send({
+                  type: 'HANDSHAKE',
+                  role,
+                  name: role === 'closer' ? closerNameRef.current : leadNameRef.current
+                });
               });
               setupDataChannelListeners(conn);
             } catch (_) {}
           }
 
-          // Call Remote Peer: To prevent WebRTC Glare (both peers calling at once),
-          // role 'lead' acts as primary caller. Closer only calls as fallback if not connected after 8s.
-          const shouldInitiateCall = role === 'lead' || durationSeconds > 8;
-
-          if (shouldInitiateCall && localStreamRef.current && (!activeCallRef.current || !remoteStream)) {
+          // Call Remote Peer with local media stream
+          if (localStreamRef.current && !remoteStreamRef.current) {
             try {
               const call = peerInstance.call(targetPeerId, localStreamRef.current);
               activeCallRef.current = call;
@@ -454,10 +484,10 @@ export function RoomContainer() {
         // Heartbeat retry to establish connection once the other peer enters
         heartbeatTimer = setInterval(() => {
           if (!isSubscribed) return;
-          if (!remoteStream) {
+          if (!remoteStreamRef.current) {
             attemptConnectionToPeer();
           }
-        }, 2500);
+        }, 2000);
       } catch (err) {
         console.warn('Erro ao inicializar PeerJS:', err);
       }
@@ -485,7 +515,28 @@ export function RoomContainer() {
       if (dataConnRef.current) dataConnRef.current.close();
       handleCleanup();
     };
-  }, [cleanRoomId, role, closerName, leadName, handleSimulateSpeech, remoteStream, durationSeconds]);
+  }, [cleanRoomId, role]);
+
+  // When local media stream becomes ready, trigger call to remote peer if not yet connected
+  useEffect(() => {
+    if (localStream && peerRef.current && !peerRef.current.destroyed && !remoteStream) {
+      const targetPeerId = `salesmeet-${cleanRoomId}-${role === 'closer' ? 'lead' : 'closer'}`;
+      try {
+        const call = peerRef.current.call(targetPeerId, localStream);
+        if (call) {
+          activeCallRef.current = call;
+          call.on('stream', (remoteMediaStream: MediaStream) => {
+            setRemoteStream(remoteMediaStream);
+            setConnectionStatus('connected');
+          });
+          call.on('close', () => {
+            setRemoteStream(null);
+            setConnectionStatus('waiting');
+          });
+        }
+      } catch (_) {}
+    }
+  }, [localStream, cleanRoomId, role, remoteStream]);
 
   // Lead Device Silent Speech Recognition (Transmits Lead's voice to Closer's Copilot via WebRTC)
   useEffect(() => {
