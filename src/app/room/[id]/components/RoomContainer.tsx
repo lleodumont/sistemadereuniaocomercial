@@ -344,6 +344,7 @@ export function RoomContainer() {
 
           incomingCall.on('close', () => {
             if (!isSubscribed) return;
+            console.log('[WebRTC P2P] Chamada remota encerrada');
             setRemoteStream(null);
             setConnectionStatus('waiting');
           });
@@ -364,8 +365,14 @@ export function RoomContainer() {
         peerInstance.on('error', (err: any) => {
           if (!isSubscribed) return;
           console.warn('[WebRTC P2P] Status do Peer:', err.type, err.message);
-          // peer-unavailable is expected while waiting for the second participant to enter
-          if (err.type === 'peer-unavailable') {
+
+          if (err.type === 'unavailable-id') {
+            // ID was retained by server from previous reload, retry cleanly in 2.5s
+            console.log('[WebRTC P2P] ID em liberação, reconectando em 2.5s...');
+            setTimeout(() => {
+              if (isSubscribed) initPeer();
+            }, 2500);
+          } else if (err.type === 'peer-unavailable') {
             setConnectionStatus('waiting');
           }
         });
@@ -415,8 +422,11 @@ export function RoomContainer() {
             } catch (_) {}
           }
 
-          // Call Remote Peer with local media stream
-          if (localStreamRef.current && (!activeCallRef.current || !remoteStream)) {
+          // Call Remote Peer: To prevent WebRTC Glare (both peers calling at once),
+          // role 'lead' acts as primary caller. Closer only calls as fallback if not connected after 8s.
+          const shouldInitiateCall = role === 'lead' || durationSeconds > 8;
+
+          if (shouldInitiateCall && localStreamRef.current && (!activeCallRef.current || !remoteStream)) {
             try {
               const call = peerInstance.call(targetPeerId, localStreamRef.current);
               activeCallRef.current = call;
@@ -433,6 +443,10 @@ export function RoomContainer() {
                 setRemoteStream(null);
                 setConnectionStatus('waiting');
               });
+
+              call.on('error', (err: any) => {
+                console.warn('[WebRTC P2P] Erro na chamada originada:', err);
+              });
             } catch (_) {}
           }
         }
@@ -443,7 +457,7 @@ export function RoomContainer() {
           if (!remoteStream) {
             attemptConnectionToPeer();
           }
-        }, 3000);
+        }, 2500);
       } catch (err) {
         console.warn('Erro ao inicializar PeerJS:', err);
       }
@@ -451,25 +465,27 @@ export function RoomContainer() {
 
     initPeer();
 
-    // Clean up on beforeunload and unmount
-    const handleBeforeUnload = () => {
+    // Clean up on beforeunload, pagehide (iOS Safari), and unmount
+    const handleCleanup = () => {
       if (peerInstance && !peerInstance.destroyed) {
-        peerInstance.destroy();
+        try {
+          peerInstance.destroy();
+        } catch (_) {}
       }
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('beforeunload', handleCleanup);
+    window.addEventListener('pagehide', handleCleanup);
 
     return () => {
       isSubscribed = false;
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('beforeunload', handleCleanup);
+      window.removeEventListener('pagehide', handleCleanup);
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (activeCallRef.current) activeCallRef.current.close();
       if (dataConnRef.current) dataConnRef.current.close();
-      if (peerInstance && !peerInstance.destroyed) {
-        peerInstance.destroy();
-      }
+      handleCleanup();
     };
-  }, [cleanRoomId, role, closerName, leadName, handleSimulateSpeech, remoteStream]);
+  }, [cleanRoomId, role, closerName, leadName, handleSimulateSpeech, remoteStream, durationSeconds]);
 
   // Lead Device Silent Speech Recognition (Transmits Lead's voice to Closer's Copilot via WebRTC)
   useEffect(() => {
@@ -523,14 +539,12 @@ export function RoomContainer() {
       };
 
       recognition.onerror = (err: any) => {
-        // Silently ignore non-critical speech errors (no-speech, aborted)
         if (err.error !== 'no-speech' && err.error !== 'aborted') {
           console.warn('[Lead Speech Recognition]', err.error);
         }
       };
 
       recognition.onend = () => {
-        // Auto-restart recognition while Lead is in the call
         if (isActive) {
           try {
             recognition.start();
@@ -538,8 +552,18 @@ export function RoomContainer() {
         }
       };
 
-      // Start listening to the Lead
-      recognition.start();
+      // Safely attempt start and register touch unlock for mobile browsers
+      const startListening = () => {
+        try {
+          recognition.start();
+        } catch (_) {}
+      };
+
+      startListening();
+
+      // Mobile browsers (iOS Safari/Android Chrome) require a user gesture to unlock microphone recognition
+      window.addEventListener('click', startListening, { once: true });
+      window.addEventListener('touchstart', startListening, { once: true });
     } catch (err) {
       console.warn('Erro ao inicializar reconhecimento de voz no Lead:', err);
     }
