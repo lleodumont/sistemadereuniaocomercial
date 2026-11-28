@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'SalesMeet AI - Copiloto de Fechamento B2B',
+  title: 'Argos AI - Copiloto de Fechamento B2B | Grupo Dumont',
   description:
-    'Plataforma de videoconferência inteligente para closers com detecção de objeções ao vivo e copiloto em tempo real',
+    'Argos é o sistema inteligente de reuniões comerciais do Grupo Dumont com detecção de objeções em tempo real e gravação em nuvem',
 };
 
 import { Suspense } from 'react';

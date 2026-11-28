@@ -47,8 +47,8 @@ export function LeadView({
       {/* Clean, minimalist header (Google Meet style) */}
       <header className="h-14 px-6 border-b border-zinc-800/60 bg-zinc-900/40 backdrop-blur-md flex items-center justify-between z-20">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700/80 flex items-center justify-center font-bold text-zinc-200 text-sm">
-            SR
+          <div className="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700/80 flex items-center justify-center font-bold text-emerald-400 text-sm">
+            A
           </div>
           <div>
             <h1 className="text-sm font-semibold text-zinc-100">{roomTitle}</h1>

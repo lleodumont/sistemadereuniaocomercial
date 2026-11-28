@@ -187,7 +187,7 @@ Não é necessário instalar nenhum aplicativo; basta clicar no link acima pelo 
 
 Nos vemos em breve!
 Abraços,
-*Leonardo Dumont* | SalesMeet AI`;
+*Leonardo Dumont* | Argos AI - Grupo Dumont`;
   };
 
   const handleCreateRoom = (e: React.FormEvent) => {

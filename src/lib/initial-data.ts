@@ -59,7 +59,7 @@ export const INITIAL_FRAMEWORKS: Framework[] = [
       {
         id: 'necessidade',
         title: '4. Necessidade de Solução',
-        description: 'Faça o lead verbalizar o valor e os benefícios concretos de resolver o problema com o SalesMeet AI.',
+        description: 'Faça o lead verbalizar o valor e os benefícios concretos de resolver o problema com o Argos AI.',
         keyQuestions: [
           'Se você pudesse colocar um copiloto de IA guiando o closer em tempo real em cada reunião, como isso mudaria sua taxa de fechamento?',
           'Como facilitaria a sua gestão ter a transcrição ao vivo e detecção instantânea das objeções do cliente?',

@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
       } catch (fsErr) {
         console.warn('File system write error (serverless edge), returning data URI reference:', fsErr);
         // On serverless read-only filesystems, return a mockable cloud playback URL
-        recordingUrl = `https://storage.salesmeet.internal/recordings/${roomId}.webm`;
+        recordingUrl = `https://storage.argos.internal/recordings/${roomId}.webm`;
       }
     }
 

@@ -286,7 +286,7 @@ export default function RoteirosPage() {
                 Playbooks de Vendas B2B
               </span>
               <span className="text-zinc-500 text-xs">•</span>
-              <span className="text-zinc-400 text-xs">SalesMeet Copilot</span>
+              <span className="text-zinc-400 text-xs">Argos Copilot</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
               <GitBranch className="w-8 h-8 text-indigo-400" />

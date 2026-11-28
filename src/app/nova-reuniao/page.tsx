@@ -50,7 +50,7 @@ export default function NovaReuniaoPage() {
   }, []);
 
   const getOrigin = () => {
-    return typeof window !== 'undefined' ? window.location.origin : 'https://sistema-de-reuniao-xi.vercel.app';
+    return typeof window !== 'undefined' ? window.location.origin : 'https://argos.grupodumont.tech';
   };
 
   const handleStartInstant = () => {

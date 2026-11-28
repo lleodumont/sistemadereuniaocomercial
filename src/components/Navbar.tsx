@@ -157,10 +157,10 @@ export function Navbar() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
-                    SalesMeet <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-indigo-400 font-extrabold">AI</span>
+                    Argos <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-indigo-400 font-extrabold">AI</span>
                   </span>
-                  <span className="text-[10px] font-medium tracking-wide uppercase text-zinc-400 -mt-1">
-                    Copiloto para Closers B2B
+                  <span className="text-[10px] font-medium tracking-wide text-zinc-400 -mt-1">
+                    Grupo Dumont
                   </span>
                 </div>
               </Link>

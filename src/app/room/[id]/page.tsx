@@ -2,9 +2,8 @@ import React, { Suspense } from 'react';
 import { RoomContainer } from './components/RoomContainer';
 
 export const metadata = {
-
-  title: 'Sala de Videoconferência | Sistema de Reunião Comercial',
-  description: 'Sala de videoconferência WebRTC com copiloto de vendas inteligente em tempo real.'
+  title: 'Sala de Reunião | Argos AI - Grupo Dumont',
+  description: 'Sala de videoconferência inteligente com copiloto em tempo real e gravação em nuvem.'
 };
 
 export default function MeetingRoomPage() {
