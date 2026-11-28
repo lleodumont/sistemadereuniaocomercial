@@ -18,7 +18,9 @@ import {
   RefreshCw,
   Lightbulb,
   Radio,
-  Sliders
+  Sliders,
+  Mic,
+  MicOff
 } from 'lucide-react';
 import {
   Objection,
@@ -68,10 +70,102 @@ export function CopilotHUD({
   const [activeTab, setActiveTab] = useState<'copilot' | 'transcript' | 'simulator'>('copilot');
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
+  // Real Microphone Speech Recognition State
+  const [isListening, setIsListening] = useState(false);
+  const [micRole, setMicRole] = useState<'lead' | 'closer'>('lead');
+  const [interimSpeech, setInterimSpeech] = useState('');
+  const [speechSupported, setSpeechSupported] = useState(true);
+  const recognitionRef = useRef<any>(null);
+
   const framework = getFramework(currentFrameworkId);
   const stages = framework.stages;
   const currentStage = stages.find((s) => s.id === currentStageId) || stages[0];
   const currentStageIndex = stages.findIndex((s) => s.id === currentStageId);
+
+  // Check speech recognition support
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      setSpeechSupported(!!SpeechRecognition);
+    }
+  }, []);
+
+  const toggleMicListening = (roleToUse: 'lead' | 'closer' = micRole) => {
+    if (typeof window === 'undefined') return;
+
+    if (isListening) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (_) {}
+      }
+      setIsListening(false);
+      setInterimSpeech('');
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      alert(
+        'Seu navegador não suporta a Web Speech API nativa. Recomendamos usar o Google Chrome, Edge ou Safari.'
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'pt-BR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setMicRole(roleToUse);
+      };
+
+      recognition.onresult = (event: any) => {
+        let currentInterim = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const result = event.results[i];
+          if (result.isFinal) {
+            const finalTranscript = result[0].transcript.trim();
+            if (finalTranscript) {
+              onSimulateSpeech(finalTranscript, roleToUse);
+              setActiveTab('copilot');
+              setInterimSpeech('');
+            }
+          } else {
+            currentInterim += result[0].transcript;
+          }
+        }
+        if (currentInterim) {
+          setInterimSpeech(currentInterim);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('SpeechRecognition error:', event.error);
+        if (event.error === 'not-allowed') {
+          alert('Permissão de microfone negada. Permita o uso do microfone no navegador.');
+          setIsListening(false);
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        setInterimSpeech('');
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      console.error('Erro ao iniciar gravação de voz:', err);
+      setIsListening(false);
+    }
+  };
 
   // Auto-scroll transcript when updated
   useEffect(() => {
@@ -506,19 +600,96 @@ export function CopilotHUD({
         {/* 5. SIMULATOR TAB */}
         {activeTab === 'simulator' && (
           <div className="space-y-3">
-            <div className="rounded-xl bg-zinc-900/80 border border-zinc-800 p-3 text-xs">
-              <h4 className="font-semibold text-zinc-100 flex items-center gap-1.5 mb-1">
-                <Volume2 className="w-4 h-4 text-indigo-400" />
-                Simulador de Voz do Lead em Tempo Real
-              </h4>
-              <p className="text-zinc-400 text-[11px]">
-                Clique nas falas comuns de clientes para testar o gatilho acústico e ver o card de contorno brilhar instantaneamente.
+            {/* Real Microphone Roleplay Card */}
+            <div className={`rounded-xl p-3.5 border transition-all ${
+              isListening
+                ? 'bg-rose-950/40 border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.3)] animate-pulse'
+                : 'bg-zinc-900/90 border-zinc-800'
+            }`}>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
+                  <Mic className={`w-4 h-4 ${isListening ? 'text-rose-400 animate-bounce' : 'text-indigo-400'}`} />
+                  Falar no Microfone (Modo Roleplay)
+                </span>
+                <span className={`text-[10px] px-2 py-0.5 rounded font-mono ${
+                  isListening
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                    : 'bg-zinc-800 text-zinc-400'
+                }`}>
+                  {isListening ? '● Gravando sua voz...' : 'Pronto'}
+                </span>
+              </div>
+              <p className="text-zinc-400 text-[11px] mb-3 leading-relaxed">
+                Fale diretamente no seu microfone simulando as objeções do lead (ex: <em>&quot;Achei muito caro&quot;</em> ou <em>&quot;Preciso falar com meu sócio&quot;</em>). A IA transcreve sua voz e dispara o contorno ao vivo!
               </p>
+
+              {/* Speaker Role Selector for Voice */}
+              <div className="flex items-center gap-2 mb-3 text-[11px]">
+                <span className="text-zinc-400">Você falará como:</span>
+                <button
+                  type="button"
+                  onClick={() => setMicRole('lead')}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                    micRole === 'lead'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Lead (Cliente com Objeção)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMicRole('closer')}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                    micRole === 'closer'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Closer (Vendedor)
+                </button>
+              </div>
+
+              {/* Voice Trigger Button */}
+              <button
+                type="button"
+                onClick={() => toggleMicListening(micRole)}
+                className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md ${
+                  isListening
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30'
+                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/20'
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <MicOff className="w-4 h-4" />
+                    <span>Parar Microfone (Processar Fala)</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    <span>Ligar Microfone e Falar como {micRole === 'lead' ? 'Lead' : 'Closer'}</span>
+                  </>
+                )}
+              </button>
+
+              {/* Interim Live Speech Bubble */}
+              {isListening && (
+                <div className="mt-2.5 p-2.5 bg-zinc-950/90 rounded-lg border border-rose-500/30 text-xs">
+                  <div className="text-[10px] text-rose-400 font-semibold mb-1 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                    Capturando voz em tempo real:
+                  </div>
+                  <p className="text-zinc-200 italic">
+                    {interimSpeech || 'Diga algo no microfone... Ex: "O preço está muito salgado para nós agora"'}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
               <span className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
-                Gatilhos Rápidos de Objeções:
+                Ou clique nos gatilhos pré-configurados:
               </span>
               <div className="grid grid-cols-1 gap-1.5">
                 {SAMPLE_LEAD_PHRASES.map((sample, idx) => (
@@ -548,10 +719,26 @@ export function CopilotHUD({
       {/* Persistent Bottom Input Bar for Manual Speech Simulation */}
       <div className="p-3 border-t border-zinc-800/90 bg-zinc-900/70">
         <div className="text-[11px] text-zinc-400 mb-1.5 flex items-center justify-between">
-          <span>Simular ou ditar fala ao vivo:</span>
-          <span className="text-[10px] text-zinc-400">Pressione Enter</span>
+          <span>Simular fala ou falar no microfone:</span>
+          {isListening && (
+            <span className="text-[10px] text-rose-400 animate-pulse font-semibold">
+              ● Gravando voz...
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleMicListening('lead')}
+            title="Ligar microfone para falar como Lead"
+            className={`p-2 rounded-lg border text-xs font-semibold flex items-center justify-center transition-all ${
+              isListening && micRole === 'lead'
+                ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-rose-400 border-zinc-700'
+            }`}
+          >
+            <Mic className="w-4 h-4" />
+          </button>
           <input
             type="text"
             value={inputText}
@@ -559,7 +746,7 @@ export function CopilotHUD({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleCustomSend('lead');
             }}
-            placeholder="Ex: Está bem acima do orçamento..."
+            placeholder={isListening ? 'Ouvindo sua voz...' : 'Ex: Está bem acima do orçamento...'}
             className="flex-1 bg-zinc-950 text-zinc-100 text-xs px-3 py-2 rounded-lg border border-zinc-700/80 focus:border-indigo-500 focus:outline-none placeholder:text-zinc-400"
           />
           <button
