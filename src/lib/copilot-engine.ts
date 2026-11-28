@@ -389,21 +389,90 @@ export function analyzeSpeech(
   const norm = normalizeText(text);
   const matchedKeywords: string[] = [];
 
-  // 1. Detect Objections
+  // 1. Detect Objections with exact phrase matching & semantic keyword roots
   let detectedObjection: Objection | undefined = undefined;
   let maxObjectionScore = 0;
 
+  // Keyword roots for Brazilian Portuguese sales objections
+  const OBJECTION_KEYWORD_MAP: Array<{ category: string; keywords: string[] }> = [
+    {
+      category: 'price',
+      keywords: [
+        'caro', 'salgado', 'orcamento', 'budget', 'desconto', 'preco', 'dinheiro',
+        'verba', 'pesado', 'bolso', 'caixa', 'valor alto', 'custo alto', 'aperto'
+      ]
+    },
+    {
+      category: 'decision_maker',
+      keywords: [
+        'socio', 'socia', 'diretor', 'diretoria', 'conselho', 'board', 'financeiro',
+        'aprovar', 'aprovacao', 'decidir sozinho', 'validar internamente', 'alinhar com'
+      ]
+    },
+    {
+      category: 'timing',
+      keywords: [
+        'depois', 'mais pra frente', 'proximo mes', 'ano que vem', 'trimestre',
+        'pensar', 'corrido', 'sem tempo', 'esperar', 'momento', 'prioridade agora'
+      ]
+    },
+    {
+      category: 'email_proposal',
+      keywords: [
+        'email', 'proposta', 'whatsapp', 'zap', 'pdf', 'material', 'apresentacao'
+      ]
+    },
+    {
+      category: 'competitor',
+      keywords: [
+        'concorrente', 'outro fornecedor', 'outra empresa', 'outra solucao', 'ja usamos'
+      ]
+    },
+    {
+      category: 'trust',
+      keywords: [
+        'garantia', 'nao conheco', 'cases', 'referencia', 'seguranca', 'funciona mesmo'
+      ]
+    },
+    {
+      category: 'need',
+      keywords: [
+        'equipe interna', 'time interno', 'ja fazemos', 'terceirizar', 'nao precisamos'
+      ]
+    }
+  ];
+
+  // Pass 1: Detailed triggers
   for (const obj of DEFAULT_OBJECTIONS) {
     for (const trig of obj.triggers) {
       const normTrig = normalizeText(trig);
       if (norm.includes(normTrig)) {
-        const score = normTrig.length;
+        const score = normTrig.length * 2;
         if (score > maxObjectionScore) {
           maxObjectionScore = score;
           detectedObjection = obj;
           matchedKeywords.push(trig);
         }
       }
+    }
+  }
+
+  // Pass 2: Fallback to keyword roots if no strict trigger matched
+  if (!detectedObjection) {
+    for (const mapping of OBJECTION_KEYWORD_MAP) {
+      for (const kw of mapping.keywords) {
+        if (norm.includes(kw)) {
+          const matchedObj = DEFAULT_OBJECTIONS.find(
+            (o) => o.category === mapping.category || o.id.includes(mapping.category)
+          );
+          if (matchedObj) {
+            detectedObjection = matchedObj;
+            matchedKeywords.push(kw);
+            break;
+          }
+        }
+      }
+      if (detectedObjection) break;
     }
   }
 

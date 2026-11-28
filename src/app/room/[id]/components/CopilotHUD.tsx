@@ -101,6 +101,10 @@ export function CopilotHUD({
         } catch (_) {}
       }
       setIsListening(false);
+      if (interimSpeech.trim()) {
+        onSimulateSpeech(interimSpeech.trim(), micRole);
+        setActiveTab('copilot');
+      }
       setInterimSpeech('');
       return;
     }

@@ -179,6 +179,42 @@ export function CloserView({
               </div>
             </div>
           )}
+
+          {/* Real-time Floating Objection HUD Banner over the video */}
+          {activeObjection && (
+            <div className="absolute top-4 left-4 right-4 sm:left-10 sm:right-10 z-30 pointer-events-auto max-w-4xl mx-auto">
+              <div className="bg-zinc-950/95 border-2 border-rose-500 rounded-2xl p-4 shadow-[0_0_40px_rgba(244,63,94,0.4)] backdrop-blur-xl animate-in slide-in-from-top-4 duration-300">
+                <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-rose-500/30">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                    <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                      🚨 Objeção Detectada em Tempo Real: {activeObjection.title}
+                    </span>
+                  </div>
+                  <button
+                    onClick={onDismissObjection}
+                    className="text-xs font-semibold px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors shadow flex items-center gap-1 shrink-0"
+                  >
+                    ✓ Marcar Contornada
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="bg-zinc-900/90 p-2.5 rounded-xl border border-zinc-800">
+                    <span className="text-indigo-400 font-bold block mb-1">1. Validação (Fale agora para desarmar):</span>
+                    <p className="text-zinc-100 italic leading-relaxed">&quot;{activeObjection.counterStrategy.validation}&quot;</p>
+                  </div>
+                  <div className="bg-zinc-900/90 p-2.5 rounded-xl border border-zinc-800">
+                    <span className="text-emerald-400 font-bold block mb-1">2. Pergunta de Reversão (Retome o controle):</span>
+                    <p className="text-zinc-100 font-medium leading-relaxed">&quot;{activeObjection.counterStrategy.question}&quot;</p>
+                  </div>
+                </div>
+                <div className="mt-2 text-[11px] text-rose-300 bg-rose-950/40 px-3 py-1 rounded-lg border border-rose-900/40 flex items-center gap-1.5">
+                  <strong className="text-rose-400 shrink-0">⚠️ Armadilha:</strong>
+                  <span>{activeObjection.counterStrategy.trapToAvoid}</span>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
 
         {/* Right Side: Copilot HUD */}
