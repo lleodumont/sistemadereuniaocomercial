@@ -76,6 +76,13 @@ export function CopilotHUD({
   const [interimSpeech, setInterimSpeech] = useState('');
   const [speechSupported, setSpeechSupported] = useState(true);
   const recognitionRef = useRef<any>(null);
+  const silenceTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    return () => {
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    };
+  }, []);
 
   const framework = getFramework(currentFrameworkId);
   const stages = framework.stages;
@@ -137,6 +144,7 @@ export function CopilotHUD({
           if (result.isFinal) {
             const finalTranscript = result[0].transcript.trim();
             if (finalTranscript) {
+              if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
               onSimulateSpeech(finalTranscript, roleToUse);
               setActiveTab('copilot');
               setInterimSpeech('');
@@ -145,8 +153,17 @@ export function CopilotHUD({
             currentInterim += result[0].transcript;
           }
         }
-        if (currentInterim) {
+        if (currentInterim.trim()) {
           setInterimSpeech(currentInterim);
+          if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = setTimeout(() => {
+            const captured = currentInterim.trim();
+            if (captured) {
+              onSimulateSpeech(captured, roleToUse);
+              setActiveTab('copilot');
+              setInterimSpeech('');
+            }
+          }, 1000);
         }
       };
 
